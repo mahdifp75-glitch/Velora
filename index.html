@@ -1,0 +1,69 @@
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Velora</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#3b2585">
+<style>
+:root{--bg:#f5f3fc;--card:#fff;--ink:#181333;--acc:#3b2585;--mine:#e4dcff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f0c24;--card:#1b1739;--card:#1b1739;--ink:#ece9fb;--mine:#3d2f75;color-scheme:dark}}
+*{box-sizing:border-box;font-family:Vazirmatn,Tahoma,sans-serif}body{margin:0;background:var(--bg);color:var(--ink)}
+section{display:none;flex-direction:column;height:100dvh;max-width:600px;margin:auto}section.on{display:flex}
+header{background:var(--acc);color:#fff;padding:14px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+input,button{font-size:16px;padding:12px;border-radius:10px;border:1px solid #8886;background:var(--card);color:var(--ink)}
+button{background:var(--acc);color:#fff;border:0}.pad{padding:16px;display:flex;flex-direction:column;gap:10px}
+#list,#msgs{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:6px}
+.row{background:var(--card);padding:14px;border-radius:10px}.m{background:var(--card);padding:8px 12px;border-radius:14px;max-width:80%;align-self:flex-end;white-space:pre-wrap;overflow-wrap:anywhere}.m.me{background:var(--mine);align-self:flex-start}
+form{display:flex;gap:8px;padding:10px}form input{flex:1;min-width:0}
+</style></head><body>
+<section id="auth" class="on"><header>ورود به Velora</header><div class="pad">
+<input id="email" type="email" placeholder="ایمیل" dir="ltr"><input id="pass" type="password" placeholder="رمز (حداقل ۶ حرف)" dir="ltr">
+<input id="user" placeholder="نام کاربری (فقط برای ثبت‌نام)" dir="ltr">
+<button id="login">ورود</button><button id="signup">ساخت حساب</button><p id="err"></p></div></section>
+<section id="home"><header><b id="me"></b><button id="out">خروج</button></header>
+<form id="find"><input id="q" placeholder="نام کاربری دوستت" dir="ltr"><button>پیدا کن</button></form><div id="list"></div></section>
+<section id="chat"><header><button id="back">بازگشت</button><b id="peer"></b></header><div id="msgs"></div>
+<form id="send"><input id="text" placeholder="پیام" maxlength="2000" autocomplete="off"><button>ارسال</button></form></section>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script>
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth(),db=firebase.firestore(),$=id=>document.getElementById(id);
+const show=id=>document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===id));
+const fail=e=>$('err').textContent='انجام نشد: '+(e.message||e);
+let me,chatId,stopList,stopMsgs,signingUp=false;
+$('login').onclick=()=>auth.signInWithEmailAndPassword($('email').value.trim(),$('pass').value).catch(fail);
+$('signup').onclick=async()=>{
+ const name=$('user').value.trim().toLowerCase();
+ if(!/^[a-z0-9_]{3,20}$/.test(name))return fail('نام کاربری: ۳ تا ۲۰ حرف انگلیسی، عدد یا _');
+ signingUp=true;
+ try{const {user}=await auth.createUserWithEmailAndPassword($('email').value.trim(),$('pass').value);
+  try{await claim(user.uid,name)}catch(e){await user.delete();throw 'این نام کاربری گرفته شده'}
+  enter(user.uid,name)}catch(e){fail(e)}
+ signingUp=false};
+function claim(uid,name){const b=db.batch();b.set(db.doc('usernames/'+name),{uid});b.set(db.doc('users/'+uid),{name});return b.commit()}
+auth.onAuthStateChanged(async u=>{
+ if(!u){stopList&&stopList();stopMsgs&&stopMsgs();return show('auth')}
+ if(signingUp)return;
+ const d=await db.doc('users/'+u.uid).get();if(d.exists)enter(u.uid,d.data().name)});
+function enter(uid,name){me={uid,name};$('me').textContent='@'+name;show('home');
+ stopList&&stopList();
+ stopList=db.collection('chats').where('members','array-contains',uid).onSnapshot(s=>{
+  $('list').innerHTML='';s.forEach(d=>{const c=d.data(),other=c.members.find(x=>x!==uid)||uid;
+   const el=document.createElement('div');el.className='row';el.textContent='@'+c.names[other];
+   el.onclick=()=>openChat(other,c.names[other]);$('list').append(el)})},e=>alert(e.message))}
+$('find').onsubmit=async e=>{e.preventDefault();const n=$('q').value.trim().replace('@','').toLowerCase();if(!n)return;
+ const d=await db.doc('usernames/'+n).get();
+ if(!d.exists||d.data().uid===me.uid)return alert('کاربری پیدا نشد');openChat(d.data().uid,n)};
+async function openChat(uid,name){
+ chatId=[me.uid,uid].sort().join('_');const ref=db.doc('chats/'+chatId);
+ await ref.set({members:[me.uid,uid].sort(),names:{[me.uid]:me.name,[uid]:name}});
+ $('peer').textContent='@'+name;show('chat');stopMsgs&&stopMsgs();
+ stopMsgs=ref.collection('messages').orderBy('at').limitToLast(100).onSnapshot(s=>{
+  $('msgs').innerHTML='';s.forEach(d=>{const m=d.data(),el=document.createElement('div');
+  el.className='m'+(m.from===me.uid?' me':'');el.textContent=m.text;$('msgs').append(el)});$('msgs').scrollTop=1e9})}
+$('send').onsubmit=e=>{e.preventDefault();const text=$('text').value.trim();if(!text)return;$('text').value='';
+ db.collection('chats/'+chatId+'/messages').add({text,from:me.uid,at:firebase.firestore.FieldValue.serverTimestamp()}).catch(x=>alert(x.message))};
+$('back').onclick=()=>{stopMsgs&&stopMsgs();show('home')};
+$('out').onclick=()=>auth.signOut();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
