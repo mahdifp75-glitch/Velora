@@ -2,68 +2,95 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Velora</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#3b2585">
 <style>
-:root{--bg:#f5f3fc;--card:#fff;--ink:#181333;--acc:#3b2585;--mine:#e4dcff;color-scheme:light}
-@media(prefers-color-scheme:dark){:root{--bg:#0f0c24;--card:#1b1739;--card:#1b1739;--ink:#ece9fb;--mine:#3d2f75;color-scheme:dark}}
-*{box-sizing:border-box;font-family:Vazirmatn,Tahoma,sans-serif}body{margin:0;background:var(--bg);color:var(--ink)}
+:root{--bg:#0f0c24;--card:#1b1739;--ink:#ece9fb;--acc:#3b2585;color-scheme:dark}
+*{box-sizing:border-box;font-family:Tahoma,sans-serif}body{margin:0;background:var(--bg);color:var(--ink)}
 section{display:none;flex-direction:column;height:100dvh;max-width:600px;margin:auto}section.on{display:flex}
-header{background:var(--acc);color:#fff;padding:14px;display:flex;gap:10px;align-items:center;justify-content:space-between}
-input,button{font-size:16px;padding:12px;border-radius:10px;border:1px solid #8886;background:var(--card);color:var(--ink)}
-button{background:var(--acc);color:#fff;border:0}.pad{padding:16px;display:flex;flex-direction:column;gap:10px}
-#list,#msgs{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:6px}
-.row{background:var(--card);padding:14px;border-radius:10px}.m{background:var(--card);padding:8px 12px;border-radius:14px;max-width:80%;align-self:flex-end;white-space:pre-wrap;overflow-wrap:anywhere}.m.me{background:var(--mine);align-self:flex-start}
-form{display:flex;gap:8px;padding:10px}form input{flex:1;min-width:0}
+header{background:var(--acc);padding:12px;display:flex;gap:8px;align-items:center;justify-content:space-between}
+input,button{font-size:16px;padding:11px;border-radius:10px;border:1px solid #8886;background:var(--card);color:var(--ink)}
+button{background:var(--acc);border:0}.pad{padding:16px;display:flex;flex-direction:column;gap:10px}
+.scroll{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:6px}
+.row,.m{background:var(--card);padding:10px 14px;border-radius:12px;overflow-wrap:anywhere;white-space:pre-wrap}
+.m{max-width:80%;align-self:flex-end}.m.me{background:#3d2f75;align-self:flex-start}.m small{display:block;opacity:.6}.m img{width:128px}
+form{display:flex;gap:6px;padding:8px}form input{flex:1;min-width:0}
+dialog{background:var(--card);color:var(--ink);border:0;border-radius:14px;width:90%;max-width:360px}dialog button{width:100%;margin-top:6px}
 </style></head><body>
 <section id="auth" class="on"><header>ورود به Velora</header><div class="pad">
 <input id="email" type="email" placeholder="ایمیل" dir="ltr"><input id="pass" type="password" placeholder="رمز (حداقل ۶ حرف)" dir="ltr">
 <input id="user" placeholder="نام کاربری (فقط برای ثبت‌نام)" dir="ltr">
-<button id="login">ورود</button><button id="signup">ساخت حساب</button><p id="err"></p></div></section>
-<section id="home"><header><b id="me"></b><button id="out">خروج</button></header>
-<form id="find"><input id="q" placeholder="نام کاربری دوستت" dir="ltr"><button>پیدا کن</button></form><div id="list"></div></section>
-<section id="chat"><header><button id="back">بازگشت</button><b id="peer"></b></header><div id="msgs"></div>
-<form id="send"><input id="text" placeholder="پیام" maxlength="2000" autocomplete="off"><button>ارسال</button></form></section>
+<button id="login">ورود</button><button id="signup">ساخت حساب</button></div></section>
+<section id="verify"><header>تأیید ایمیل</header><div class="pad"><p>لینک تأیید به ایمیلت فرستاده شد (پوشه‌ی Spam را هم ببین). بعد از زدن لینک، دکمه‌ی زیر را بزن.</p><button id="done">تأیید کردم</button><button id="again">ارسال دوباره</button><button class="out">خروج</button></div></section>
+<section id="home"><header><b id="me"></b><span><button id="admin" hidden>گزارش‌ها</button> <button class="out">خروج</button></span></header>
+<form id="find"><input id="q" placeholder="نام کاربری / آدرس گروه" dir="ltr"><button>پیدا کن</button></form>
+<form id="make"><input id="handle" placeholder="آدرس جدید (انگلیسی)" dir="ltr"><button value="group">گروه</button><button value="channel">کانال</button></form><div id="list" class="scroll"></div></section>
+<section id="chat"><header><button id="back">بازگشت</button><b id="peer"></b><button id="rep">گزارش</button></header><div id="msgs" class="scroll"></div>
+<form id="send"><button type="button" id="stk">🙂</button><input id="text" placeholder="پیام" maxlength="2000" autocomplete="off"><button>ارسال</button></form></section>
+<section id="reports"><header><button id="back2">بازگشت</button><b>گزارش‌ها</b></header><div id="rlist" class="scroll"></div></section>
+<dialog id="dlg"></dialog><input id="file" type="file" accept="image/*" hidden>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
 <script>
 firebase.initializeApp(firebaseConfig);
-const auth=firebase.auth(),db=firebase.firestore(),$=id=>document.getElementById(id);
+const auth=firebase.auth(),db=firebase.firestore(),$=id=>document.getElementById(id),now=()=>firebase.firestore.FieldValue.serverTimestamp();
 const show=id=>document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===id));
-const fail=e=>$('err').textContent='انجام نشد: '+(e.message||e);
-let me,chatId,stopList,stopMsgs,signingUp=false;
+let me,ref,peer,subs=[],stopMsgs,busy=false;
+function toast(t){const d=document.createElement('div');d.textContent=t;d.style.cssText='position:fixed;bottom:80px;left:16px;right:16px;background:#3b2585;padding:14px;border-radius:12px;text-align:center;z-index:9';document.body.append(d);setTimeout(()=>d.remove(),3500)}
+const fail=e=>toast('انجام نشد: '+(e.message||e));
+function el(tag,text,cls,click){const e=document.createElement(tag);e.textContent=text||'';if(cls)e.className=cls;if(click)e.onclick=click;return e}
+function ask(items){const d=$('dlg');d.innerHTML='';[...items,['بستن']].forEach(([t,f])=>d.append(el('button',t,'',()=>{d.close();f&&f()})));d.showModal()}
+const clean=v=>v.trim().replace('@','').toLowerCase(),valid=n=>/^[a-z0-9_]{3,20}$/.test(n);
 $('login').onclick=()=>auth.signInWithEmailAndPassword($('email').value.trim(),$('pass').value).catch(fail);
-$('signup').onclick=async()=>{
- const name=$('user').value.trim().toLowerCase();
- if(!/^[a-z0-9_]{3,20}$/.test(name))return fail('نام کاربری: ۳ تا ۲۰ حرف انگلیسی، عدد یا _');
- signingUp=true;
+$('signup').onclick=async()=>{const name=clean($('user').value);
+ if(!valid(name))return toast('نام کاربری: ۳ تا ۲۰ حرف انگلیسی، عدد یا _');busy=true;
  try{const {user}=await auth.createUserWithEmailAndPassword($('email').value.trim(),$('pass').value);
-  try{await claim(user.uid,name)}catch(e){await user.delete();throw 'این نام کاربری گرفته شده'}
-  enter(user.uid,name)}catch(e){fail(e)}
- signingUp=false};
-function claim(uid,name){const b=db.batch();b.set(db.doc('usernames/'+name),{uid});b.set(db.doc('users/'+uid),{name});return b.commit()}
-auth.onAuthStateChanged(async u=>{
- if(!u){stopList&&stopList();stopMsgs&&stopMsgs();return show('auth')}
- if(signingUp)return;
- const d=await db.doc('users/'+u.uid).get();if(d.exists)enter(u.uid,d.data().name)});
-function enter(uid,name){me={uid,name};$('me').textContent='@'+name;show('home');
- stopList&&stopList();
- stopList=db.collection('chats').where('members','array-contains',uid).onSnapshot(s=>{
-  $('list').innerHTML='';s.forEach(d=>{const c=d.data(),other=c.members.find(x=>x!==uid)||uid;
-   const el=document.createElement('div');el.className='row';el.textContent='@'+c.names[other];
-   el.onclick=()=>openChat(other,c.names[other]);$('list').append(el)})},e=>alert(e.message))}
-$('find').onsubmit=async e=>{e.preventDefault();const n=$('q').value.trim().replace('@','').toLowerCase();if(!n)return;
- const d=await db.doc('usernames/'+n).get();
- if(!d.exists||d.data().uid===me.uid)return alert('کاربری پیدا نشد');openChat(d.data().uid,n)};
-async function openChat(uid,name){
- chatId=[me.uid,uid].sort().join('_');const ref=db.doc('chats/'+chatId);
- await ref.set({members:[me.uid,uid].sort(),names:{[me.uid]:me.name,[uid]:name}});
- $('peer').textContent='@'+name;show('chat');stopMsgs&&stopMsgs();
- stopMsgs=ref.collection('messages').orderBy('at').limitToLast(100).onSnapshot(s=>{
-  $('msgs').innerHTML='';s.forEach(d=>{const m=d.data(),el=document.createElement('div');
-  el.className='m'+(m.from===me.uid?' me':'');el.textContent=m.text;$('msgs').append(el)});$('msgs').scrollTop=1e9})}
-$('send').onsubmit=e=>{e.preventDefault();const text=$('text').value.trim();if(!text)return;$('text').value='';
- db.collection('chats/'+chatId+'/messages').add({text,from:me.uid,at:firebase.firestore.FieldValue.serverTimestamp()}).catch(x=>alert(x.message))};
-$('back').onclick=()=>{stopMsgs&&stopMsgs();show('home')};
-$('out').onclick=()=>auth.signOut();
+  const b=db.batch();b.set(db.doc('usernames/'+name),{uid:user.uid});b.set(db.doc('users/'+user.uid),{name});
+  try{await b.commit()}catch(e){await user.delete();throw 'این نام کاربری گرفته شده'}
+  await user.sendEmailVerification();await start(user)}catch(e){fail(e)}busy=false};
+auth.onAuthStateChanged(u=>{if(!u){subs.forEach(s=>s());stopMsgs&&stopMsgs();$('admin').hidden=true;return show('auth')}if(!busy)start(u).catch(fail)});
+async function start(u){if(!u.emailVerified)return show('verify');
+ const d=await db.doc('users/'+u.uid).get();if(!d.exists)return;
+ me={uid:u.uid,name:d.data().name};$('me').textContent='@'+me.name;$('admin').hidden=me.name!=='appmanager';show('home');
+ subs.forEach(s=>s());const dm={},rm={};
+ const draw=()=>{$('list').innerHTML='';[...Object.values(dm),...Object.values(rm)].forEach(x=>$('list').append(x))};
+ subs=[db.collection('chats').where('members','array-contains',me.uid).onSnapshot(s=>s.forEach(d=>{const c=d.data(),o=c.members.find(x=>x!==me.uid);dm[o]=el('div','👤 @'+c.names[o],'row',()=>openDm(o,c.names[o]));draw()}),fail),
+ db.collection('users/'+me.uid+'/rooms').onSnapshot(s=>s.forEach(d=>{rm[d.id]=el('div',(d.data().type==='channel'?'📢 ':'👥 ')+d.id,'row',()=>openRoom(d.id).catch(fail));draw()}),fail)]}
+$('done').onclick=async()=>{const u=auth.currentUser;await u.reload();if(!u.emailVerified)return toast('هنوز تأیید نشده');await u.getIdToken(true);start(u).catch(fail)};
+$('again').onclick=()=>auth.currentUser.sendEmailVerification().then(()=>toast('فرستاده شد')).catch(fail);
+document.querySelectorAll('.out').forEach(b=>b.onclick=()=>auth.signOut());
+$('find').onsubmit=async e=>{e.preventDefault();const n=clean($('q').value);if(!valid(n))return toast('اسم معتبر نیست');
+ try{const r=await db.doc('rooms/'+n).get();if(r.exists)return await openRoom(n);
+ const d=await db.doc('usernames/'+n).get();if(!d.exists||d.data().uid===me.uid)return toast('پیدا نشد');await openDm(d.data().uid,n)}catch(x){fail(x)}};
+$('make').onsubmit=async e=>{e.preventDefault();const n=clean($('handle').value),type=e.submitter.value;if(!valid(n))return toast('۳ تا ۲۰ حرف انگلیسی');
+ try{await db.doc('rooms/'+n).set({type,owner:me.uid});await openRoom(n)}catch(x){toast('این آدرس گرفته شده یا اجازه نداری')}};
+async function openDm(uid,name){const id=[me.uid,uid].sort().join('_');
+ await db.doc('chats/'+id).set({members:[me.uid,uid].sort(),names:{[me.uid]:me.name,[uid]:name}});
+ peer={uid,name};open(db.doc('chats/'+id),'@'+name,true)}
+async function openRoom(id){const r=(await db.doc('rooms/'+id).get()).data();
+ await db.doc('users/'+me.uid+'/rooms/'+id).set({type:r.type});
+ peer=null;open(db.doc('rooms/'+id),id,r.type==='group'||r.owner===me.uid,r.owner)}
+function open(r,title,canSend,owner){ref=r;$('peer').textContent=title;$('send').hidden=!canSend;$('rep').hidden=!peer&&owner===me.uid;
+ $('rep').onclick=async()=>report(peer||{uid:owner,name:(await ref.collection('messages').where('from','==',owner).limit(1).get()).docs[0]?.data().name||title},title);
+ show('chat');stopMsgs&&stopMsgs();
+ stopMsgs=r.collection('messages').orderBy('at').limitToLast(50).onSnapshot(s=>{$('msgs').innerHTML='';
+  s.forEach(d=>{const m=d.data(),mine=m.from===me.uid,b=el('div','',mine?'m me':'m',mine?null:()=>ask([['گزارش @'+m.name,()=>report({uid:m.from,name:m.name},m.text||'استیکر')]]));
+  b.append(el('small','@'+m.name));
+  if(m.img&&m.img.startsWith('data:image/')){const i=el('img');i.src=m.img;b.append(i)}else b.append(el('span',m.text));$('msgs').append(b)});
+  $('msgs').scrollTop=1e9},fail)}
+function report(t,text){ask(['اسپم','خشونت','فحاشی','نژادپرستی و توهین قومیتی','تروریسم','پورنوگرافی','جعل هویت','تهدید'].map(reason=>[reason,()=>
+ db.doc('reports/'+me.uid+'_'+t.uid).set({target:t.uid,name:t.name,reason,text:String(text).slice(0,500),by:me.uid}).then(()=>toast('گزارش ثبت شد')).catch(()=>toast('قبلاً گزارشش کرده‌ای'))]))}
+const post=data=>ref.collection('messages').add({...data,from:me.uid,name:me.name,at:now()}).catch(()=>toast('ارسال نشد. شاید حسابت موقتاً قفل است'));
+$('send').onsubmit=e=>{e.preventDefault();const text=$('text').value.trim();if(!text)return;$('text').value='';post({text})};
+const saved=()=>JSON.parse(localStorage.getItem('stickers')||'[]');
+$('stk').onclick=()=>ask([['ساخت استیکر از عکس',()=>$('file').click()],...saved().map((s,i)=>['ارسال استیکر '+(i+1),()=>post({img:s})])]);
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const i=await createImageBitmap(f),c=document.createElement('canvas'),k=256/Math.max(i.width,i.height);
+ c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);const img=c.toDataURL('image/webp',.7);
+ if(img.length>=60000)return toast('عکس خیلی سنگین است');localStorage.setItem('stickers',JSON.stringify([img,...saved()].slice(0,5)));post({img});e.target.value=''};
+$('admin').onclick=async()=>{show('reports');$('rlist').innerHTML='';const s=await db.collection('reports').limit(50).get();
+ s.forEach(d=>{const r=d.data(),row=el('div',`@${r.name} : ${r.reason}\n${r.text}`,'row');
+  row.append(el('br'),el('button','تأیید و تنبیه','',async()=>{const b=db.doc('bans/'+r.target),n=((await b.get()).data()?.strikes||0)+1,days=[1,7,21][n-1]||36500;
+   await b.set({strikes:n,until:new Date(Date.now()+days*864e5)});await d.ref.delete();row.remove();toast(n>3?'حساب برای همیشه مسدود شد':'قفل '+days+' روزه')}),
+  el('button','رد','',()=>d.ref.delete().then(()=>row.remove())));$('rlist').append(row)})};
+$('back').onclick=()=>{stopMsgs&&stopMsgs();show('home')};$('back2').onclick=()=>show('home');
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
